@@ -32,6 +32,9 @@ local C_OFF_TRAY                        = Blitbuffer.COLOR_GRAY_E
 
 local BackgammonBoardWidget = InputContainer:extend{
     board        = nil,
+    -- "Suggest a move": { steps = { { from, to, from_slot, to_slot }... } },
+    -- shown, not played (see BackgammonScreen:findSuggestion).
+    suggestion   = nil,
     onCellAction = nil,   -- called with "bar" | 1..24 | "off_white" | "off_black"
     width        = 560,
     height        = 360,
@@ -220,6 +223,44 @@ function BackgammonBoardWidget:_drawOffHalf(bb, x, y, h, count, color, top)
     drawCentredLabel(bb, face, tostring(count), x + self.off_w / 2, label_cy, C_BORDER)
 end
 
+-- Centre of the checker in `slot` (1 = the one nearest the point's base) of
+-- a place on the board: a point, "bar" or "off", for `color`.
+function BackgammonBoardWidget:_slotXY(x, y, place, slot, color, off_x, half)
+    if place == "bar" then
+        return math.floor(x + self.board_x0 + 6 * self.col_w + self.bar_w / 2),
+               math.floor(y + self.height * (color == "white" and 0.7 or 0.3))
+    elseif place == "off" then
+        local top = color == "black"
+        return math.floor(off_x + self.off_w / 2),
+               math.floor(y + 1 + (top and half / 2 or half + (self.height - half) / 2))
+    end
+    local top = POINT_ROW[place] == "top"
+    local cx = math.floor(x + self:_colX(POINT_COL[place]) + self.col_w / 2)
+    local py = top and y or (y + self.height - self.row_h)
+    local step = math.max(1, math.floor(self.checker_r * 1.8))
+    local i = math.max(1, math.min(slot, MAX_VISIBLE_CHECKERS))
+    local cy = math.floor(top and (py + self.checker_r + (i - 1) * step)
+                    or (py + self.row_h - self.checker_r - (i - 1) * step))
+    return cx, cy
+end
+
+-- The suggested turn: each checker to move gets a grey ring, and where it
+-- lands a hollow checker carries the move's number in the turn.
+function BackgammonBoardWidget:_drawSuggestion(bb, x, y, off_x, half)
+    local color = self.board.turn
+    local r = self.checker_r
+    local ring = math.max(2, math.floor(r / 4))
+    for i, st in ipairs(self.suggestion.steps) do
+        local fx, fy = self:_slotXY(x, y, st.from, st.from_slot, color, off_x, half)
+        bb:paintCircle(fx, fy, r, C_SELECTED, ring)
+        local tx, ty = self:_slotXY(x, y, st.to, st.to_slot, color, off_x, half)
+        local tr = st.to == "off" and math.max(4, math.min(r, math.floor(self.off_w / 2) - 1)) or r
+        bb:paintCircle(tx, ty, tr, C_WHITE_CHECKER)
+        bb:paintCircle(tx, ty, tr, C_CHECKER_EDGE, ring)
+        drawCentredLabel(bb, self.label_face, tostring(i), tx, ty, C_BLACK_CHECKER)
+    end
+end
+
 function BackgammonBoardWidget:paintTo(bb, x, y)
     self.paint_rect = Geom:new{ x = x, y = y, w = self.width, h = self.height }
     bb:paintRect(x, y, self.width, self.height, C_BG)
@@ -261,6 +302,8 @@ function BackgammonBoardWidget:paintTo(bb, x, y)
     self:_drawOffHalf(bb, off_x, y + 1, half, board.off.black, "black", true)
     self:_drawOffHalf(bb, off_x, y + 1 + half + 1, self.height - 2 - half - 1,
         board.off.white, "white", false)
+
+    if self.suggestion then self:_drawSuggestion(bb, x, y, off_x, half) end
 
     -- Outer border
     bb:paintRect(x, y, self.width, 1, C_BORDER)

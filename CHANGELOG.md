@@ -2,6 +2,21 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.5.0] - 2026-12-09
+
+### Added
+- "Suggest a move" in the menu, against the computer once you have
+  rolled: the computer's own turn search plays the rest of your turn on a
+  copy and the board numbers its moves (a ring on each checker to move, a
+  hollow numbered checker where it lands) without playing them. The next
+  move, roll, double or new game clears it.
+
+### Changed
+- Picks up game-common 1.24.0: the shared Display setting (larger text,
+  thicker grid lines, landscape controls on the left), Records and Daily
+  Challenge solves, board zoom where cells are small.
+
+
 ## [1.4.11] - 2026-12-09
 
 ### Changed

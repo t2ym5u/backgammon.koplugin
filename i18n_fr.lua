@@ -36,4 +36,7 @@ return {
     ["The computer declines. %1 wins %2 point(s)."] = { fr = "L'ordinateur refuse. %1 gagne %2 point(s).", es = "El ordenador rechaza. %1 gana %2 punto(s).", de = "Der Computer lehnt ab. %1 gewinnt %2 Punkt(e)." },
     ["%1 wins %2 point(s)."] = { fr = "%1 gagne %2 point(s).", es = "%1 gana %2 punto(s).", de = "%1 gewinnt %2 Punkt(e)." },
     ["%1 wins %2 point(s)!"] = { fr = "%1 gagne %2 point(s) !", es = "¡%1 gana %2 punto(s)!", de = "%1 gewinnt %2 Punkt(e)!" },
+    ["Suggest a move"] = { fr = "Suggérer un coup", es = "Sugerir una jugada", de = "Zug vorschlagen" },
+    ["Thinking…"] = { fr = "Réflexion…", es = "Pensando…", de = "Denke nach…" },
+    ["Suggested move highlighted"] = { fr = "Coup suggéré en surbrillance", es = "Jugada sugerida resaltada", de = "Vorgeschlagener Zug hervorgehoben" },
 }

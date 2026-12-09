@@ -82,6 +82,7 @@ function BackgammonScreen:getOpponentButtonText()
 end
 
 function BackgammonScreen:toggleOpponent()
+    self:clearSuggestion()
     self.plugin:saveSetting("opponent", self:isSolo() and "human" or "ai")
     self:updateStatus(self:isSolo()
         and _("The computer now plays Black.")
@@ -159,6 +160,78 @@ function BackgammonScreen:maybeRunAI(rolled)
     end)
 end
 
+-- ---------------------------------------------------------------------------
+-- Suggest a move (against the computer, once the human has rolled)
+--
+-- The computer's own turn search (getAITurn), run for White: the same cost
+-- as the computer's turn, with no randomness in it. It suggests the rest of
+-- the turn from where the player is, so it also works after a first checker
+-- has moved. Deferred like the computer's move; the board widget numbers the
+-- moves without playing them, and the next move, roll, double or new game
+-- clears them.
+-- ---------------------------------------------------------------------------
+
+function BackgammonScreen:canSuggest()
+    local board = self.board
+    return self:isSolo() and board.status == "playing" and board.turn ~= AI_COLOR
+        and #board.remaining_dice > 0 and not board.pending_double
+        and not self.ai_thinking
+end
+
+-- Drops the marks and any suggestion still being worked out.
+function BackgammonScreen:clearSuggestion()
+    self._suggest_seq = (self._suggest_seq or 0) + 1
+    self.suggestion = nil
+    if self.board_widget then self.board_widget.suggestion = nil end
+end
+
+function BackgammonScreen:onSuggest()
+    if not self:canSuggest() then return end
+    self:clearSuggestion()
+    local seq = self._suggest_seq
+    self:updateStatus(_("Thinking…"))
+    self:schedule(0.05, function()
+        if seq == self._suggest_seq then self:showSuggestion() end
+    end)
+end
+
+-- The best rest of the turn, as { steps = { { from, die, to, from_slot,
+-- to_slot }... } }, played out on a copy to know where each checker lands
+-- (slot: its place in the stack, 1 at the point's base). nil if nothing plays.
+function BackgammonScreen:findSuggestion()
+    local board = self.board
+    local moves = board:getAITurn()
+    if #moves == 0 then return nil end
+    local copy = BackgammonBoard:new()
+    copy:load(board:serialize())
+    local color = board.turn
+    local steps = {}
+    for _, mv in ipairs(moves) do
+        local to
+        for _, m in ipairs(copy:getLegalMoves(mv.die)) do
+            if m.from == mv.from then to = m.to; break end
+        end
+        if not to then break end
+        local from_slot = mv.from == "bar" and 1 or copy.points[mv.from].count
+        copy:applyMove(mv.from, mv.die)
+        local to_slot = 1
+        if to ~= "off" then to_slot = copy.points[to].count end
+        steps[#steps + 1] = { from = mv.from, die = mv.die, to = to,
+                              from_slot = from_slot, to_slot = to_slot }
+        if copy.turn ~= color or copy.status ~= "playing" then break end
+    end
+    return #steps > 0 and { steps = steps } or nil
+end
+
+function BackgammonScreen:showSuggestion()
+    local sug = self:canSuggest() and self:findSuggestion()
+    if sug then
+        self.suggestion = sug
+        self.board_widget.suggestion = sug
+    end
+    self:updateStatus()
+end
+
 -- Bearing off all fifteen checkers, or a declined double, ends the game.
 function BackgammonScreen:isRoundOver()
     return self.board.status ~= "playing"
@@ -172,11 +245,16 @@ function BackgammonScreen:buildLayout()
     local is_landscape = self:isLandscape()
 
     local title_bar = self:buildTitleBar(_("Backgammon"), function()
-        return {
+        local items = {
             { text = _("New game"), callback = function() self:onNewGame() end },
             { text = self:getOpponentButtonText(), callback = function() self:toggleOpponent() end },
             self:makeRulesButtonConfig(GAME_RULES_EN, GAME_RULES_FR),
         }
+        -- Only on the human's rolled turn against the computer, right after "New game".
+        if self:canSuggest() then
+            table.insert(items, 2, { text = _("Suggest a move"), callback = function() self:onSuggest() end })
+        end
+        return items
     end)
 
     local function buildControls(width)
@@ -225,6 +303,7 @@ function BackgammonScreen:buildLayout()
 
     self.board_widget = BackgammonBoardWidget:new{
         board        = self.board,
+        suggestion   = self.suggestion,
         width        = board_w,
         height       = board_h,
         onCellAction = function(zone) self:onCellAction(zone) end,
@@ -259,6 +338,7 @@ end
 function BackgammonScreen:onDouble()
     local board = self.board
     if board.status ~= "playing" then return end
+    self:clearSuggestion()
     if not board:canDouble() then
         if #board.remaining_dice > 0 then
             self:updateStatus(_("Double before rolling, not after."))
@@ -329,6 +409,7 @@ function BackgammonScreen:onRoll()
         return
     end
 
+    self:clearSuggestion()
     local dice = board:rollDice()
     self.board_widget:refresh(self)
     self.plugin:saveState(self:serializeState())
@@ -399,6 +480,7 @@ function BackgammonScreen:onCellAction(zone)
         return
     end
 
+    self:clearSuggestion()
     local result = board:applyMove(sel_from, applied_die)
     self.board_widget:refresh(self)
     self.plugin:saveState(self:serializeState())
@@ -417,6 +499,7 @@ end
 
 function BackgammonScreen:onNewGame()
     self:cancelScheduled()  -- an AI move still pending belongs to the old game
+    self:clearSuggestion()
     self.ai_thinking = false
     self.ai_plan = nil
     self.board:reset()
@@ -428,6 +511,12 @@ function BackgammonScreen:onNewGame()
 end
 
 function BackgammonScreen:updateStatus(msg)
+    -- Any move clears the suggestion first, so this lasts until the next one.
+    -- The dice stay in view: the marks only make sense next to them.
+    if not msg and self.suggestion then
+        msg = self:joinStatus(T(_("Dice: %1"), table.concat(self.board.remaining_dice, ",")),
+                              _("Suggested move highlighted"))
+    end
     local status
     if msg then
         status = msg
